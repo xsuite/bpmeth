@@ -137,8 +137,9 @@ class Hamiltonian:
 
     def track(self, particle, s_span=None, return_sol=False, ivp_opt=None, backtrack=False):
         """
-        Track a particle through the element by solving the Hamilton equations. Works with NumpyParticle or Xsuite particles.
-        :param particle: Particle to track, must have attributes x, y, zeta, px, py, ptau, beta0, s.
+        Track particles by solving the Hamilton equations.
+        :param particle: NumpyParticle, MultiParticle or Xsuite particles with attributes
+            x, y, zeta, px, py, ptau, beta0, s, ax and ay.
         :param s_span: Span of integration in s, must be a list of 2 elements [s_start, s_end]. If None, it will be set
         based on the start of the element and its length.
         :parma return_sol: Whether to return the solution of the IVP solver, in this case the function will return a list of solutions for each particle.
@@ -170,7 +171,8 @@ class Hamiltonian:
         px    = to_array(particle.px)
         py    = to_array(particle.py)
         ptau  = to_array(particle.ptau)
-        beta0 = to_array(particle.beta0)
+        # MultiParticle shares one reference velocity across the batch.
+        beta0 = np.broadcast_to(particle.beta0, x.shape)
         ax_p  = to_array(particle.ax)
         ay_p  = to_array(particle.ay)
 
@@ -210,13 +212,15 @@ class Hamiltonian:
         particle.px   = px_out if is_array else px_out[0]
         particle.py   = py_out if is_array else py_out[0]
         particle.ptau = ptau_out if is_array else ptau_out[0]
+        if isinstance(particle, (NumpyParticle, MultiParticle)):
+            particle.tau = particle.zeta / particle.beta0
 
         particle.s += -self.length if backtrack else self.length
 
         # Manage vector potential for each particle at the exit of the segment
         ax, ay, _ = self.get_A(particle.x, particle.y, s_span[1])
-        particle.ax = ax 
-        particle.ay = ay
+        particle.ax = ax if is_array else float(ax)
+        particle.ay = ay if is_array else float(ay)
 
         if return_sol:
             return out if is_array else out[0]
@@ -258,7 +262,11 @@ class DriftVectorPotential(FieldExpansion):
     def __init__(self):
         super().__init__(nphi=0)
 
-    def get_A(self):
+    def get_A(self, lambdify=False):
+        if lambdify:
+            def zero(x, y, s):
+                return np.zeros(np.broadcast(x, y, s).shape)
+            return [zero, zero, zero]
         return [sp.S.Zero, sp.S.Zero, sp.S.Zero]
 
 
@@ -354,6 +362,7 @@ class NumpyParticle:
     def __init__(self, qp0, s=0, beta0=1):
         self.beta0 = beta0
         self.x, self.y, self.tau, self.px, self.py, self.ptau = qp0
+        self.ax = self.ay = 0.0
         self.zeta = self.tau * self.beta0
         self.s = s
         self._m = np
@@ -394,12 +403,17 @@ class MultiParticle:
         self.px = np.array(px)
         self.py = np.array(py)
         self.ptau = np.array(ptau)
+        self.ax = np.zeros(npart)
+        self.ay = np.zeros(npart)
         self.zeta = self.tau * self.beta0
-        self.s = np.array(s)
+        self.s = np.array(s, dtype=float)
         
         self._m = np
         
     def copy(self):
-        return MultiParticle(self.npart, x=self.x.copy(), y=self.y.copy(), tau=self.tau.copy(), 
-                             px=self.px.copy(), py=self.py.copy(), ptau=self.ptau.copy(), s=self.s.copy())
+        particle = MultiParticle(self.npart, x=self.x, y=self.y, tau=self.tau,
+                                 px=self.px, py=self.py, ptau=self.ptau, s=self.s, beta0=self.beta0)
+        particle.ax = self.ax.copy()
+        particle.ay = self.ay.copy()
+        return particle
         
