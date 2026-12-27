@@ -2,6 +2,7 @@ import numpy as np
 import xtrack as xt
 import bpmeth
 import sympy as sp
+from bpmeth.polyhamiltonian_3_3_h import bfield
 
 
 p0c=1e9
@@ -30,8 +31,8 @@ def test_drift_track():
     
     PolyMagnet_drift = bpmeth.PolySegment(length=length, h=h, comp=comp)
     line=xt.Line([xt.Drift(length=length)])
-    line.config.XTRACK_USE_EXACT_DRIFTS = True
-    line.reset_s_at_end_turn=False
+    line.configure_drift_model(model="exact")
+    line.skip_end_turn_actions = True
     
     p0 = xt.Particles(x=0.1, px=0.01, y=0.2, py=0.03, delta=0.1, zeta=0.01)
     p1 = p0.copy()
@@ -57,7 +58,7 @@ def test_bend_track():
     
     PolyMagnet_bend = bpmeth.PolySegment(length=length, h=h, comp=comp)
     line=xt.Line([xt.Bend(k0=b[0], angle=h*length, length=length)])
-    line.reset_s_at_end_turn=False
+    line.skip_end_turn_actions = True
     
     p0 = xt.Particles(x=0.1, px=0.01, y=0.2, py=0.03, delta=0.1, zeta=0.01)
     p1 = p0.copy()
@@ -83,7 +84,7 @@ def test_quad_track():
     
     PolyMagnet_quad = bpmeth.PolySegment(length=length, h=h, comp=comp)
     line=xt.Line([xt.Quadrupole(k1=b[1], length=length)])
-    line.reset_s_at_end_turn=False
+    line.skip_end_turn_actions = True
     
     p0 = xt.Particles(x=0.1, px=0.01, y=0.2, py=0.03, delta=0.1, zeta=0.01)
     p1 = p0.copy()
@@ -110,7 +111,7 @@ def test_combined_function_track():
     
     PolyMagnet_combined = bpmeth.PolySegment(length=length, h=h, comp=comp)
     line=xt.Line([xt.Bend(k0=b[0], k1=b[1], angle=h*length, length=length)])
-    line.reset_s_at_end_turn=False
+    line.skip_end_turn_actions = True
     
     p0 = xt.Particles(x=0.1, px=0.01, y=0.2, py=0.03, delta=0.1, zeta=0.01)
     p1 = p0.copy()
@@ -125,6 +126,17 @@ def test_combined_function_track():
     assert np.isclose(p1.py, p2.py)
     assert np.isclose(p1.delta, p2.delta)
     assert np.isclose(p1.zeta, p2.zeta)
+
+
+def test_solenoid_field_on_axis():
+    comp = np.zeros((9, 4), dtype=np.float64)
+    comp[0] = [0.125, -0.5, 0.25, 1.0]
+    for s in (-1.0, 0.0, 0.25, 1.0):
+        # On the reference orbit the longitudinal field is the input polynomial.
+        expected = np.polynomial.polynomial.polyval(s, comp[0])
+        field = bfield(0.0, 0.0, s, 0.2, comp)
+        np.testing.assert_allclose(field, [0.0, 0.0, expected])
+
 
 def test_solenoid_track():
     comp = np.zeros((9, 4), dtype=np.float64)

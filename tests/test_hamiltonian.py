@@ -53,7 +53,7 @@ def test_hardedge_bend_track():
     p2=p0.copy()
 
     line=xt.Line([xt.Bend(k0=b1,angle=h*length,length=length)])
-    line.reset_s_at_end_turn=False
+    line.skip_end_turn_actions = True
 
     H_magnet.track(p1)
     line.track(p2)
@@ -80,8 +80,8 @@ def test_hardedge_drift_track():
     p2=p0.copy()
 
     line=xt.Line([xt.Drift(length=length)])
-    line.config.XTRACK_USE_EXACT_DRIFTS = True
-    line.reset_s_at_end_turn=False
+    line.configure_drift_model(model="exact")
+    line.skip_end_turn_actions = True
 
     H_magnet.track(p1)
     line.track(p2)
@@ -160,7 +160,7 @@ def test_combined_function_track():
     H_magnet = bpmeth.Hamiltonian(length=length, h=h, vectp=A_magnet)
     
     line = xt.Line([xt.Bend(k0=b1, k1=b2, angle=h*length, length=length)])
-    line.reset_s_at_end_turn = False
+    line.skip_end_turn_actions = True
     
     p0 = xt.Particles(x=0.1, px=0.01, y=0.2, py=0.03, delta=0.1, zeta=0.01)
     p1 = p0.copy()
